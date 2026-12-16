@@ -27,6 +27,7 @@ const mapping = require('./mapping.js');
 const markers = require('./markers.js');
 const overlays = require('./overlays.js');
 const presets = require('./presets.js');
+const rechte = require('./rechte.js');
 const renders = require('./renders.js');
 const resolveBridge = require('./resolve.js');
 const secrets = require('./secrets.js');
@@ -220,6 +221,9 @@ function registerHandlers() {
         if (error.status === 401) user = null;
       }
     }
+    // Der Hauptprozess entscheidet mit denselben Rechten wie die Oberfläche.
+    // Ohne Konto: vergessen, dann fragt der nächste Upload selbst nach.
+    upload.merkeRechte(user);
 
     return {
       settings,
@@ -227,6 +231,11 @@ function registerHandlers() {
       hasToken: secrets.hasToken(),
       tokenStorage: secrets.storageKind(),
       user,
+      // `null` heißt „nicht bekannt" (gestörte Verbindung) – dann bleibt die
+      // Oberfläche, wie sie war, und der Server entscheidet.
+      rechte: user ? rechte.aus(user) : null,
+      kontoArt: rechte.kontoArt(user),
+      agenturKunden: rechte.agenturKunden(user),
       connectionError,
       context,
       mapping: entry,
@@ -263,6 +272,8 @@ function registerHandlers() {
   /* ------------------------------------------------------------- Kopplung */
 
   handle('klappe:pair:start', async () => {
+    // Ein neues Konto bringt eigene Rechte mit – die alten gelten nicht weiter.
+    upload.merkeRechte(null);
     const started = await auth.start();
 
     // Nicht warten: Das Panel zeigt den Code sofort, die Abholung läuft
@@ -280,7 +291,10 @@ function registerHandlers() {
     return true;
   });
 
-  handle('klappe:disconnect', async () => auth.disconnect());
+  handle('klappe:disconnect', async () => {
+    upload.merkeRechte(null);
+    return auth.disconnect();
+  });
 
   /* --------------------------------------------------------------- Resolve */
 

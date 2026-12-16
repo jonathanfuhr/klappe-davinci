@@ -100,6 +100,15 @@ const zustand = {
   context: null,
   mapping: null,
   user: null,
+  /**
+   * Was das Konto darf (`createProjects`, `createVideos`, `uploadVersions`,
+   * `setFinal`, `readVersionSettings`) – abgeleitet im Hauptprozess. `null`
+   * heißt „nicht bekannt"; siehe `darf()`.
+   */
+  rechte: null,
+  /** `team`, `agentur` oder `gast` – nur für die Anzeige im Kopf. */
+  kontoArt: '',
+  agenturKunden: [],
   hasToken: false,
   kommentare: [],
   zahlen: { open: 0, resolved: 0, total: 0 },
@@ -123,6 +132,17 @@ const zustand = {
 };
 
 /* ---------------------------------------------------------------- Helfer */
+
+/**
+ * Darf das Konto das? Die Rechte sind ein Hinweis für die Oberfläche – geprüft
+ * wird im Server, je Projekt. Sind sie nicht bekannt (Verbindung gestört),
+ * bleibt alles angeboten wie bisher: Ein Schluckauf beim Abfragen soll keine
+ * Knöpfe verschwinden lassen, und scheitern würde der Aufruf dann ohnehin mit
+ * einer ehrlicheren Meldung.
+ */
+function darf(recht) {
+  return zustand.rechte ? Boolean(zustand.rechte[recht]) : true;
+}
 
 function status(text, art = '') {
   const zeile = el('statuszeile');
@@ -199,7 +219,10 @@ async function fuelleProjekte(feld, vorauswahl, { mitNeu = false } = {}) {
   feld.textContent = '';
   // Nur im Upload-Dialog: Beim Zuordnen einer vorhandenen Fassung wäre ein
   // frisches, leeres Projekt sinnlos.
-  if (mitNeu) feld.appendChild(option('__neu__', `➕ ${t('Neues Projekt anlegen')}`));
+  // Und nur, wer Projekte anlegen darf – einer Agentur legt das Team sie an.
+  if (mitNeu && darf('createProjects')) {
+    feld.appendChild(option('__neu__', `➕ ${t('Neues Projekt anlegen')}`));
+  }
   for (const projekt of projekte) {
     feld.appendChild(
       // Beschriftung nach der Vorlage aus den Einstellungen
@@ -224,7 +247,9 @@ async function fuelleVideos(feld, projectId, { mitNeu = false, vorauswahl = '' }
   const videos = projectId ? await aufruf(window.klappe.videos(projectId), { still: true }) : [];
 
   feld.textContent = '';
-  if (mitNeu) feld.appendChild(option('__neu__', `➕ ${t('Neues Video anlegen')}`));
+  if (mitNeu && darf('createVideos')) {
+    feld.appendChild(option('__neu__', `➕ ${t('Neues Video anlegen')}`));
+  }
   for (const video of videos || []) {
     feld.appendChild(option(video.id, video.name, { name: video.name }));
   }
@@ -264,6 +289,7 @@ async function fuelleFassungen(feld, videoId, { neuText = '', vorauswahl = '' } 
 function zeichneKopf() {
   const ampel = el('verbindung');
   const konto = el('konto');
+  konto.title = '';
 
   if (!zustand.settings?.serverUrl) {
     ampel.className = 'ampel';
@@ -282,9 +308,17 @@ function zeichneKopf() {
   }
 
   ampel.className = 'ampel verbunden';
-  konto.textContent = `${zustand.user.name} · ${
-    zustand.user.role === 'GUEST' ? t('Gast') : t('Team')
-  }`;
+  // Die Art kommt aus dem Hauptprozess; ein Agenturkonto trägt die Rolle
+  // `GUEST` und wäre nach der Rolle allein falsch beschriftet.
+  const art = zustand.kontoArt || (zustand.user.role === 'GUEST' ? 'gast' : 'team');
+  const beschriftung = { team: t('Team'), agentur: t('Agentur'), gast: t('Gast') }[art];
+  konto.textContent = `${zustand.user.name} · ${beschriftung}`;
+  // Für wen die Agentur arbeitet, passt nicht mehr in die Zeile – aber in den
+  // Hinweis darüber.
+  const kunden = zustand.agenturKunden || [];
+  if (art === 'agentur' && kunden.length > 0) {
+    konto.title = t('Agentur für {kunden}', { kunden: kunden.join(', ') });
+  }
 }
 
 function zeichneKontext() {
@@ -721,7 +755,7 @@ async function zeichneStapelListe() {
     const ziel = textKnoten('div', 'stapelziel');
 
     const auswahl = document.createElement('select');
-    auswahl.appendChild(option('__neu__', `➕ ${t('neues Video')}`));
+    if (darf('createVideos')) auswahl.appendChild(option('__neu__', `➕ ${t('neues Video')}`));
     for (const video of videos) auswahl.appendChild(option(video.id, video.name));
     // Ist die Timeline schon zugeordnet, zeigt sie von selbst auf ihr Video.
     if (timeline.videoId && [...auswahl.options].some((e) => e.value === timeline.videoId)) {
@@ -837,6 +871,16 @@ async function starteStapel() {
     let videoId = timeline.zielVideo;
     let videoName = '';
 
+    // Ohne „neues Video" kann die Auswahl leer sein – ein Projekt ohne Videos,
+    // in dem das Konto keine anlegen darf. Nur lokal ablegen geht trotzdem;
+    // dann heißt die Datei nach der Timeline.
+    if (!videoId && laedtHoch) {
+      status(t('Für „{timeline}" ist kein Video gewählt.', { timeline: timeline.name }), 'fehler');
+      zustand.laueftStapel = false;
+      el('stapel-start').disabled = false;
+      return;
+    }
+
     if (videoId === '__neu__') {
       const wunschname = (timeline.neuerName ?? timeline.name).trim();
       if (!wunschname) {
@@ -880,7 +924,9 @@ async function starteStapel() {
         preset,
         wholeTimeline: el('stapel-bereich').value === 'ganz',
         archiveDir,
-        isFinal: el('stapel-final').checked,
+        isFinal:
+          el('stapel-final').checked &&
+          !el('stapel-final-zeile').classList.contains('versteckt'),
         // Im Stapel wird nichts an der KI-Kennzeichnung gedreht: Sie hängt am
         // Video und gilt für alle Fassungen – das gehört in den Einzeldialog,
         // wo man den Stand des Videos vor sich hat.
@@ -1061,7 +1107,16 @@ async function ladeZustand() {
   zustand.settings = daten.settings;
   zustand.context = daten.context;
   zustand.mapping = daten.mapping;
+  // Ein anderes Konto sieht andere Projekte – eine Agentur nur die ihres
+  // Kunden. Die einmal geladenen Listen gelten dann nicht mehr.
+  if ((zustand.user?.id || '') !== (daten.user?.id || '')) {
+    projekteGeladen = false;
+    el('stapel-ziel-projekt').textContent = '';
+  }
   zustand.user = daten.user;
+  zustand.rechte = daten.rechte ?? null;
+  zustand.kontoArt = daten.kontoArt || '';
+  zustand.agenturKunden = daten.agenturKunden || [];
   zustand.hasToken = daten.hasToken;
 
   // Sprache zuerst: Alles, was gleich gezeichnet wird, soll schon in der
@@ -1082,6 +1137,7 @@ async function ladeZustand() {
   // Auch hier, nicht nur beim Öffnen des Reiters: Ein Sprachwechsel setzt das
   // feste HTML auf seinen gemerkten Urtext zurück – und damit die Aufschrift
   // des Startknopfes, die vom Upload-Haken abhängt.
+  wendeRechteAn();
   zeigeUploadFelder();
   fuelleEinstellungen(daten);
 
@@ -1179,7 +1235,11 @@ async function ladeHochladen() {
   // wurde: Ohne Upload gehört die interne Runde nicht in den Dialog.
   zeigeUploadFelder();
 
-  const ki = await aufruf(window.klappe.aiKinds(), { still: true });
+  // Die KI-Kennzeichnung schreibt am Video – dasselbe Recht wie die
+  // Endfassung. Ohne es gibt es nichts zu fragen und nichts anzubieten.
+  const ki = darf('setFinal')
+    ? await aufruf(window.klappe.aiKinds(), { still: true })
+    : { enabled: false, kinds: [] };
   if (ki) {
     zustand.kiArten = ki;
     zeichneKiZeile();
@@ -1280,6 +1340,12 @@ function zeichneInternZeile(einstellungen) {
     hinweis.textContent = t(
       'Diese Fassung wird intern hochgeladen. Der Kunde sieht sie erst, wenn sie jemand aus dem Team freigibt.',
     );
+  } else if (einstellungen.lesbar === false) {
+    // Nicht „gibt es hier nicht": Die Instanz hat die interne Runde vielleicht,
+    // nur dieses Konto lädt an ihr vorbei hoch.
+    hinweis.textContent = t(
+      'Dieses Konto lädt ohne interne Runde hoch – die Fassung ist sofort für alle sichtbar, die das Video sehen.',
+    );
   } else if (!einstellungen.internalEnabled) {
     hinweis.textContent = t(
       'Diese Instanz fährt keine interne Runde – die Fassung ist sofort für alle sichtbar.',
@@ -1350,7 +1416,57 @@ function zeigeUploadFelder() {
   el('hochladen-start').textContent = laedtHoch
     ? t('Rendern und hochladen')
     : t('Rendern und ablegen');
+  zeigeEndfassung();
   zeigeErsetzenWarnung();
+}
+
+/**
+ * Was das Konto nicht darf, wird nicht angeboten – „Projekt anlegen" und
+ * „Neues Video" entfallen schon beim Füllen der Listen, hier geht es um die
+ * Haken.
+ *
+ * Darf es nicht hochladen, bleibt Rendern und lokal Ablegen: Der Haken steht
+ * dann aus und lässt sich nicht setzen, und ein Satz sagt, warum. Kommt danach
+ * ein Konto, das darf (neu gekoppelt), springt er auf die Vorgabe zurück –
+ * nicht auf das erzwungene Aus.
+ */
+function wendeRechteAn() {
+  const gesperrt = !darf('uploadVersions');
+  for (const [haken, hinweis] of [
+    ['ziel-upload-an', 'upload-recht-hinweis'],
+    ['stapel-upload-an', 'stapel-upload-recht-hinweis'],
+  ]) {
+    const feld = el(haken);
+    if (gesperrt) {
+      feld.checked = false;
+      feld.dataset.gesperrt = 'ja';
+    } else if (feld.dataset.gesperrt) {
+      feld.checked = true;
+      delete feld.dataset.gesperrt;
+    }
+    feld.disabled = gesperrt;
+    el(hinweis).classList.toggle('versteckt', !gesperrt);
+  }
+  zeigeEndfassung();
+}
+
+/**
+ * Der Endfassungs-Haken – nur, wo er auch greift.
+ *
+ * Er wirkt doppelt: an der Fassung in Klappe und im Dateinamen (`_Vorschau`
+ * oder nicht). Darf das Konto die Endfassung nicht setzen, verschwindet er
+ * beim Hochladen ganz, statt einen Namen zu versprechen, den Klappe nicht
+ * bestätigt. Ohne Upload ist er nur ein Teil des Dateinamens und bleibt.
+ */
+function zeigeEndfassung() {
+  for (const [upload, zeile, haken] of [
+    ['ziel-upload-an', 'final-zeile', 'ziel-final'],
+    ['stapel-upload-an', 'stapel-final-zeile', 'stapel-final'],
+  ]) {
+    const verbergen = el(upload).checked && !darf('setFinal');
+    el(zeile).classList.toggle('versteckt', verbergen);
+    if (verbergen) el(haken).checked = false;
+  }
 }
 
 function zeigeErsetzenWarnung() {
@@ -1365,6 +1481,17 @@ async function ermittleZiel() {
   let kunde = el('ziel-projekt').selectedOptions[0]?.dataset.kunde || '';
   let videoId = el('ziel-video').value;
   let videoName = el('ziel-video').selectedOptions[0]?.dataset.name || '';
+
+  // Eine leere Auswahl gibt es, seit nicht mehr jedes Konto „Neues Projekt"
+  // angeboten bekommt: etwa eine Agentur, deren Kunde noch kein Projekt hat.
+  if (!projectId && (el('ziel-upload-an').checked || videoId === '__neu__')) {
+    status(t('In Klappe ist kein Projekt gewählt.'), 'fehler');
+    return null;
+  }
+  if (!videoId && el('ziel-upload-an').checked) {
+    status(t('In Klappe ist kein Video gewählt.'), 'fehler');
+    return null;
+  }
 
   // Zuerst das Projekt: Ohne seine ID lässt sich kein Video darin anlegen.
   if (projectId === '__neu__') {
@@ -1420,7 +1547,8 @@ async function ermittleZiel() {
       laedtHoch && zustand.fassungseinstellungen.internalEnabled && el('ziel-intern').checked,
     label: el('ziel-label').value.trim(),
     preset: el('preset').value,
-    isFinal: el('ziel-final').checked,
+    // Versteckt heißt nicht gesetzt – auch wenn er vorher angehakt war.
+    isFinal: el('ziel-final').checked && !el('final-zeile').classList.contains('versteckt'),
     // `undefined` heißt „nicht anfassen" – und das gilt in zwei Fällen: wenn
     // die Kennzeichnung im Workspace abgeschaltet ist, und wenn am Video schon
     // genau das steht, was hier angehakt ist.
@@ -2093,6 +2221,7 @@ function verdrahte() {
   el('stapel-start').addEventListener('click', starteStapel);
   el('stapel-abbruch').addEventListener('click', () => window.klappe.uploadAbort());
   el('stapel-ziel-projekt').addEventListener('change', zeichneStapelListe);
+  el('stapel-upload-an').addEventListener('change', zeigeEndfassung);
   el('stapel-ablage-an').addEventListener('change', () => {
     zeigeStapelAblage();
     el('stapel-ablage').dataset.beruehrt = 'ja';

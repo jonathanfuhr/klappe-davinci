@@ -110,6 +110,11 @@
             <input id="ziel-upload-an" type="checkbox" checked />
             <span>Nach Klappe hochladen</span>
           </label>
+          <!-- Nur, wenn das Konto keine Fassungen hochladen darf
+               (`capabilities.uploadVersions`). -->
+          <p id="upload-recht-hinweis" class="klein versteckt">
+            Dieses Konto darf keine Fassungen nach Klappe hochladen – rendern und lokal ablegen geht.
+          </p>
 
           <label class="haken">
             <input id="ziel-ablage-an" type="checkbox" />
@@ -183,7 +188,9 @@
             <input id="ziel-label" type="text" placeholder="z. B. Farbkorrektur" />
           </label>
 
-          <label class="haken">
+          <!-- Ohne das Recht, die Endfassung zu setzen, verschwindet der Haken
+               beim Hochladen; ohne Upload bestimmt er nur den Dateinamen. -->
+          <label id="final-zeile" class="haken">
             <input id="ziel-final" type="checkbox" />
             <span>Endfassung</span>
           </label>
@@ -276,6 +283,9 @@
               <input id="stapel-upload-an" type="checkbox" checked />
               <span>Nach Klappe hochladen</span>
             </label>
+            <p id="stapel-upload-recht-hinweis" class="klein versteckt">
+              Dieses Konto darf keine Fassungen nach Klappe hochladen – rendern und lokal ablegen geht.
+            </p>
             <label class="haken">
               <input id="stapel-ablage-an" type="checkbox" />
               <span>Master lokal ablegen</span>
@@ -286,7 +296,7 @@
                 <button id="stapel-ablage-waehlen" class="leise">Ordner wählen …</button>
               </span>
             </div>
-            <label class="haken">
+            <label id="stapel-final-zeile" class="haken">
               <input id="stapel-final" type="checkbox" />
               <span>Alle als Endfassung</span>
             </label>

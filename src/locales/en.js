@@ -25,6 +25,8 @@ module.exports = {
   'Verbindung gestört': 'connection trouble',
   Gast: 'Guest',
   Team: 'Team',
+  Agentur: 'Agency',
+  'Agentur für {kunden}': 'Agency for {kunden}',
   'Resolve wird abgefragt …': 'Asking Resolve …',
   'Resolve ist nicht erreichbar.': 'Resolve cannot be reached.',
   'In/Out gesetzt ({von}–{bis})': 'In/out set ({von}–{bis})',
@@ -192,6 +194,12 @@ module.exports = {
     'This version is uploaded internally. The client will not see it until someone from the team releases it.',
   'Diese Instanz fährt keine interne Runde – die Fassung ist sofort für alle sichtbar.':
     'This instance does not run an internal round – the version is visible to everyone right away.',
+  'Dieses Konto lädt ohne interne Runde hoch – die Fassung ist sofort für alle sichtbar, die das Video sehen.':
+    'This account uploads without an internal round – the version is visible right away to everyone who can see the video.',
+  'Dieses Konto darf keine Fassungen nach Klappe hochladen – rendern und lokal ablegen geht.':
+    'This account may not upload versions to Klappe – rendering and storing locally still works.',
+  'Dieses Konto darf keine Fassungen nach Klappe hochladen.':
+    'This account may not upload versions to Klappe.',
   'Beim Ersetzen verschwinden die Kommentare der alten Fassung mit ihr – sie hängen an Frames eines Ausspielens, das es dann nicht mehr gibt.':
     'When replacing, the comments of the old version disappear with it – they hang on frames of a render that no longer exists.',
   'Rendern und hochladen': 'Render and upload',
@@ -227,6 +235,8 @@ module.exports = {
   'Zweitablage – Vorgabe im Upload-Dialog (leer = keine Kopie)':
     'Local copy – default in the upload dialog (empty = no copy)',
   'Der Name des neuen Videos fehlt.': 'The name of the new video is missing.',
+  'In Klappe ist kein Projekt gewählt.': 'No project is selected in Klappe.',
+  'In Klappe ist kein Video gewählt.': 'No video is selected in Klappe.',
   'Es ist kein Render-Preset gewählt.': 'No render preset is selected.',
   'Fassung {nummer} wirklich ersetzen?': 'Really replace version {nummer}?',
   'Die Kommentare dieser Fassung verschwinden mit ihr – sie hängen an Frames eines Ausspielens, das es dann nicht mehr gibt.':
@@ -334,6 +344,7 @@ module.exports = {
   'Stapel starten': 'Start batch',
   'Für den Stapel ist keine Timeline ausgewählt.': 'No timeline is selected for the batch.',
   'Für den Stapel fehlt das Projekt in Klappe.': 'The batch is missing its project in Klappe.',
+  'Für „{timeline}" ist kein Video gewählt.': 'No video is selected for “{timeline}”.',
   'Timeline {nummer} von {anzahl}: {name}': 'Timeline {nummer} of {anzahl}: {name}',
   'Die Timeline „{name}" ließ sich in Resolve nicht aktivieren.':
     'The timeline “{name}” could not be made current in Resolve.',

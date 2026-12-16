@@ -377,6 +377,51 @@ eine laufende Produktion.** Ein Ersetzen löscht Kommentare.
 - [ ] **Erledigt** und **Wieder öffnen** wirken auf beiden Seiten
 - [ ] **Neu laden** holt Änderungen aus dem Browser
 
+## Agenturkonto
+
+Gegen eine Instanz ab Klappe 1.12, mit einem Agenturkonto für einen Testkunden
+(etwa „Beispiel GmbH"), auf dem Mac mit Resolve Studio. Die Rechtelogik selbst
+ist in `test/rechte.test.js` geprüft; hier geht es darum, was davon im Panel
+ankommt.
+
+- [ ] Als Server die Adresse eintragen, unter der die Agentur Klappe erreicht
+      (auch eine eigene Domain), mit dem Agenturkonto unter `/geraet` koppeln
+- [ ] Oben rechts steht „Name · **Agentur**", der Hinweis darüber nennt den
+      Kunden („Agentur für Beispiel GmbH")
+- [ ] Die Projektliste (Upload, Stapel, Zuordnen) zeigt **genau** die Projekte
+      dieses Kunden – keins mehr, keins weniger
+- [ ] Im Upload-Dialog gibt es **kein** „Neues Projekt anlegen"
+- [ ] „Neues Video anlegen" ist da und legt das Video im Kundenprojekt an;
+      im Stapel ebenso „neues Video"
+- [ ] Upload einer kurzen Timeline läuft durch, **intern** nach den Vorgaben
+      des Hauses (Hinweis bzw. Haken wie beim Team)
+- [ ] Endfassungs-Haken ist da und greift: Die Fassung trägt ihn in Klappe,
+      der Dateiname hat kein `_Vorschau`
+- [ ] KI-Kennzeichnung erscheint (wenn im Workspace an) und landet am Video
+- [ ] In der Statuszeile steht **keine** Fehlermeldung zu
+      `/v1/settings/fassungen` oder `/v1/ai-kinds`
+- [ ] Kommentare holen, Marker setzen, antworten – wie beim Team
+- [ ] Danach mit einem **Teamkonto** neu koppeln → „Team", alle Projekte,
+      „Neues Projekt anlegen" wieder da, ohne Neustart von Resolve
+
+### Gast und ältere Server
+
+- [ ] Mit einem einfachen Gast (ab 1.12): Kopf zeigt „Gast"; was der Server
+      ihm nicht zugesteht, fehlt im Dialog – kein „Neues Projekt", ohne
+      Hochladerecht steht „Nach Klappe hochladen" aus und ausgegraut, mit
+      Hinweis; rendern und lokal ablegen geht trotzdem
+- [ ] Ohne Hochladerecht ist der Endfassungs-Haken da (nur Dateiname)
+- [ ] Ohne das Recht auf die Vorgaben sagt der Dialog „Dieses Konto lädt ohne
+      interne Runde hoch …" – nicht „Diese Instanz fährt keine interne Runde"
+- [ ] Gegen eine Instanz **vor** 1.12 mit Teamkonto: alles wie bisher, nichts
+      fehlt
+- [ ] Gegen eine Instanz vor 1.12 mit Gastkonto: kein „Neues Projekt", kein
+      Endfassungs-Haken beim Hochladen, keine KI-Kennzeichnung; Hochladen
+      und „Neues Video" bleiben (der Server entscheidet je Projekt)
+- [ ] Verbindung kurz stören (WLAN aus), *Aktualisieren* → Kopf „Verbindung
+      gestört", aber die Haken im Upload-Dialog bleiben, wie sie waren – eine
+      Störung nimmt keine Rechte weg
+
 ## Sprache
 
 - [ ] Ohne Kopplung und mit englischem System ist das Panel **englisch**

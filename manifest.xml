@@ -8,7 +8,7 @@
     <Plugin>
         <Id>de.klappe.davinci</Id>
         <Name>Klappe</Name>
-        <Version>0.1.0</Version>
+        <Version>0.2.0</Version>
         <Description>Fassungen nach Klappe ausspielen, Kommentare als Marker holen und aus Resolve heraus antworten</Description>
         <FilePath>main.js</FilePath>
     </Plugin>

@@ -22,9 +22,9 @@ Ein Workflow-Integration-Panel, das drei Wege zwischen Schnittplatz und
   *Einstellungen → API-Zugriff → Externen API-Zugriff erlauben*. Ab Werk steht
   der Schalter auf **aus**; solange er das tut, endet jede Anfrage mit `403`
   und auch das Verbinden schlägt fehl.
-- **Ein Konto auf dieser Instanz.** Team oder Gast – ein Gast-Token trägt genau
-  die Freigaben dieses Gastes und darf zum Beispiel keine internen Fassungen
-  hochladen.
+- **Ein Konto auf dieser Instanz.** Team, Agentur oder Gast – der Token trägt
+  genau die Rechte dieses Kontos. Was das im Panel heißt, steht unter
+  [Was das Konto darf](#was-das-konto-darf).
 
 Für die Entwicklung zusätzlich Node ≥ 22 (nur für die Unit-Tests; das Panel
 selbst läuft in dem Electron, das Resolve mitbringt).
@@ -201,6 +201,48 @@ Debug-Ausgaben nicht mitgeschrieben.
 Trennen geht von beiden Seiten: im Panel unter *Verbindung trennen*, in Klappe
 unter *Mein Konto → Verbundene Geräte*, oder workspace-weit durch den
 Administrator.
+
+### Was das Konto darf
+
+Das Panel fragt nicht nach der Rolle, sondern nach den **Rechten**, die Klappe
+ab 1.12 in `GET /v1/auth/me` mitschickt (`capabilities`). Oben rechts steht,
+als was das Konto gekoppelt ist:
+
+| Konto | Projekt anlegen | Video anlegen | Hochladen | Endfassung, KI-Kennzeichnung | Interne Runde |
+|---|---|---|---|---|---|
+| **Team** | ja | ja | ja | ja | nach den Vorgaben des Hauses |
+| **Agentur** | – | ja | ja | ja | nach den Vorgaben des Hauses |
+| **Gast** | – | meist – | meist – | – | – (sofort sichtbar) |
+
+Ein **Agenturkonto** ist der Rolle nach ein Gast, arbeitet aber für einen
+Kunden des Hauses und sieht alle seine Projekte – die Projektliste zeigt
+genau diese, und *Neues Projekt anlegen* entfällt. Für wen die Agentur
+arbeitet, steht im Hinweis über dem Kontonamen. Gekoppelt wird wie sonst auch:
+als Server die Adresse eintragen, unter der die Agentur Klappe erreicht (das
+darf eine eigene Domain sein), und mit dem **eigenen** Konto unter `/geraet`
+bestätigen. Die Agentur braucht dafür DaVinci Resolve **Studio** auf dem Mac.
+
+Was ein Konto nicht darf, bietet das Panel nicht an:
+
+- **Kein Projekt anlegen** → „Neues Projekt anlegen" fehlt in der Auswahl.
+- **Kein Video anlegen** → „Neues Video" fehlt im Upload-Dialog und im Stapel.
+- **Nicht hochladen** → „Nach Klappe hochladen" steht aus und lässt sich nicht
+  setzen; rendern und lokal ablegen geht weiter.
+- **Keine Endfassung setzen** → der Endfassungs-Haken und die
+  KI-Kennzeichnung verschwinden beim Hochladen. Ohne Upload bleibt der Haken,
+  denn dann bestimmt er nur den Dateinamen.
+- **Die Fassungsvorgaben nicht lesen** → `/v1/settings/fassungen` und
+  `/v1/ai-kinds` werden gar nicht erst gefragt; hochgeladen wird ohne interne
+  Runde, und der Dialog sagt das.
+
+Die Rechte sind ein **Hinweis für die Oberfläche**. Geprüft wird im Server, je
+Projekt – was das Panel trotzdem schickt, weist er ab.
+
+> **Gegen einen älteren Server** (vor 1.12, ohne `capabilities`) leitet das
+> Panel die Rechte aus der Rolle ab: Das Team darf alles, wie bisher. Ein Gast
+> behält Video anlegen und Hochladen – das entscheidet ein solcher Server je
+> Projekt –, aber Projekt anlegen, Endfassung und KI-Kennzeichnung entfallen,
+> weil er sie jedem Gast abweist. Die Ableitung steht in `src/rechte.js`.
 
 ---
 
@@ -671,7 +713,8 @@ richten sich an den, der das Haus verwaltet.
 - **`?since=` erkennt keine Löschungen.** Für Marker und Overlays wird deshalb
   immer die volle Kommentarliste geholt und verglichen.
 - **Ein Gastzugang darf `internal` nicht setzen** (`403`); der Haken erscheint
-  dann gar nicht erst.
+  dann gar nicht erst. Ein Agenturkonto darf es (ab Klappe 1.12) in den
+  Projekten seines Kunden.
 - **Windows ist ungetestet.** Die Test-Checkliste steht in
   [`docs/test-checkliste.md`](docs/test-checkliste.md).
 
@@ -696,6 +739,7 @@ src/
 ├── resolve.js     Brücke zur Resolve-Scripting-API
 ├── api.js         HTTP-Client (401/403/404/429 nach den „Regeln des Hauses")
 ├── auth.js        Gerätekopplung
+├── rechte.js      was das Konto darf (capabilities, sonst aus der Rolle)
 ├── secrets.js     Token im Schlüsselbund
 ├── config.js      Einstellungen
 ├── frames.js      Frame- und Timecode-Mathematik

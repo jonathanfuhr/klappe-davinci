@@ -13,6 +13,7 @@ const path = require('node:path');
 
 const api = require('./api.js');
 const archive = require('./archive.js');
+const auth = require('./auth.js');
 const dateiname = require('./dateiname.js');
 const frames = require('./frames.js');
 const config = require('./config.js');
@@ -20,6 +21,7 @@ const { t } = require('./i18n.js');
 const mapping = require('./mapping.js');
 const overlays = require('./overlays.js');
 const projektliste = require('./projektliste.js');
+const rechte = require('./rechte.js');
 const renders = require('./renders.js');
 const resolve = require('./resolve.js');
 const tus = require('./tus.js');
@@ -30,6 +32,29 @@ let running = null;
 let fertigGemeldet = null;
 /** Läuft ein Stapel? Dann steht hier sein Abbruch-Schalter. */
 let stapel = null;
+/** Die Rechte des gekoppelten Kontos, zuletzt gesehen beim Zustandsabgleich. */
+let bekannteRechte = null;
+
+/* ----------------------------------------------------------------- Rechte */
+
+/**
+ * Den Stand des Zustandsabgleichs übernehmen. `null` heißt „nicht bekannt" –
+ * dann fragt `aktuelleRechte()` selbst nach, statt mit einem veralteten Satz
+ * oder gar keinem weiterzumachen.
+ */
+function merkeRechte(konto) {
+  bekannteRechte = konto ? rechte.aus(konto) : null;
+}
+
+/**
+ * Was das Konto darf. Meist schon bekannt (der Zustandsabgleich fragt bei
+ * jedem Öffnen nach); sonst einmal nachfragen. Scheitert das, scheitert der
+ * Aufruf – mit derselben Meldung, die der Upload gleich darauf auch bekäme.
+ */
+async function aktuelleRechte() {
+  if (!bekannteRechte) bekannteRechte = rechte.aus(await auth.me());
+  return bekannteRechte;
+}
 
 /* ------------------------------------------------------------- Zielauswahl */
 
@@ -95,9 +120,15 @@ async function createVideo(projectId, name, description) {
  *
  * Ist die Kennzeichnung im Workspace abgeschaltet, gehört die Auswahl gar nicht
  * in den Dialog – dieselbe Regel wie bei den internen Fassungen: erfragen statt
- * raten. Ein Gastzugang darf die Route nicht.
+ * raten.
+ *
+ * Wer die Vorgaben nicht lesen darf (`readVersionSettings`), wird gar nicht
+ * erst gefragt: Die Antwort wäre ein `403`, und der gehört weder ins Protokoll
+ * des Servers noch in die Statuszeile. Das `403` bleibt trotzdem abgefangen –
+ * die Rechte sind ein Hinweis, das letzte Wort hat der Server.
  */
 async function aiKinds() {
+  if (!(await aktuelleRechte()).readVersionSettings) return { enabled: false, kinds: [] };
   try {
     const data = await api.get('/v1/ai-kinds');
     return {
@@ -137,20 +168,24 @@ async function markiereVideo(videoId, { aiContent, aiKindIds }) {
  * Die Vorgabe des Hauses für interne Fassungen (Phase 28) – abfragen statt
  * raten.
  *
- * Ein Gastzugang darf die Route nicht (sie ist fürs Team); dann verhalten wir
- * uns wie „gibt es hier nicht".
+ * Darf das Konto die Vorgaben nicht lesen, verhalten wir uns wie „gibt es
+ * hier nicht" – ohne zu fragen, wenn die Rechte es schon sagen, sonst nach dem
+ * `403`. `lesbar` hält fest, welcher Fall es war: „Diese Instanz fährt keine
+ * interne Runde" wäre für einen Gast die falsche Begründung.
  */
 async function serverVersionSettings() {
+  const ohne = { internalEnabled: false, internalByDefault: false };
+  if (!(await aktuelleRechte()).readVersionSettings) return { ...ohne, lesbar: false };
   try {
     const data = await api.get('/v1/settings/fassungen');
     return {
       internalEnabled: Boolean(data?.internalEnabled),
       internalByDefault: Boolean(data?.internalByDefault),
+      lesbar: true,
     };
   } catch (error) {
-    if (error.status === 403 || error.status === 404) {
-      return { internalEnabled: false, internalByDefault: false };
-    }
+    if (error.status === 403) return { ...ohne, lesbar: false };
+    if (error.status === 404) return { ...ohne, lesbar: true };
     throw error;
   }
 }
@@ -255,6 +290,20 @@ async function run(options, onProgress = () => {}) {
     );
   }
 
+  // Was das Konto darf, steht **vor** dem Rendern fest: Ein Upload, den der
+  // Server ohnehin abweist, soll nicht erst nach zwanzig Minuten Rendern
+  // scheitern. Ohne Upload braucht es keine Rechte – lokal ablegen darf jeder.
+  const laedtHoch = options.upload !== false;
+  const darf = laedtHoch ? await aktuelleRechte() : null;
+  if (laedtHoch && !darf.uploadVersions) {
+    throw new api.KlappeError(t('Dieses Konto darf keine Fassungen nach Klappe hochladen.'));
+  }
+  // Die Endfassung steht im Dateinamen **und** an der Fassung in Klappe. Darf
+  // das Konto sie dort nicht setzen, gilt sie auch im Namen nicht – sonst
+  // läge eine Datei ohne `_Vorschau` im Projektordner, die Klappe weiter als
+  // Vorschau führt. Ohne Upload ist sie nur ein Name, den bestimmt jeder selbst.
+  const istEndfassung = Boolean(options.isFinal) && (!laedtHoch || darf.setFinal);
+
   const signal = { aborted: false };
   running = signal;
 
@@ -293,14 +342,13 @@ async function run(options, onProgress = () => {}) {
     projektName: options.projectName || context.projectName,
     videoName: options.videoName || context.timelineName,
     nummer: nummerImNamen,
-    istEndfassung: Boolean(options.isFinal),
+    istEndfassung,
     aufloesung: dateiname.aufloesung(context.width, context.height, context.frameRate),
   });
 
   // Ob die Fassung intern entsteht, entscheidet **hier** – nicht die
   // Oberfläche. Der Haken im Dialog ist ein Vorschlag; die Regel steht in
   // `internalEntscheidung` und gilt auch, wenn das Panel etwas anderes schickt.
-  const laedtHoch = options.upload !== false;
   const entscheidung = laedtHoch ? await versionSettings() : { immerIntern: false, zeigeHaken: false };
   const internal = entscheidung.immerIntern
     ? true
@@ -556,7 +604,7 @@ async function run(options, onProgress = () => {}) {
          Beides geht erst, wenn die Fassung existiert. Und beides ist Beiwerk:
          Scheitert es, ist die Fassung trotzdem oben – das gehört als Warnung
          gemeldet, nicht als gescheiterter Upload. */
-      if (options.isFinal) {
+      if (istEndfassung) {
         try {
           version = await markiereFassung(version.id, { isFinal: true });
           // Nachsehen statt annehmen: Ein `200` heißt nur, dass die Anfrage
@@ -572,7 +620,9 @@ async function run(options, onProgress = () => {}) {
         }
       }
 
-      if (options.aiContent !== undefined) {
+      // Die KI-Kennzeichnung hängt am selben Recht wie die Endfassung. Ohne es
+      // bietet der Dialog sie nicht an; kommt trotzdem etwas, bleibt es liegen.
+      if (options.aiContent !== undefined && darf.setFinal) {
         try {
           await markiereVideo(options.videoId, {
             aiContent: options.aiContent,
@@ -923,6 +973,8 @@ function formatBytes(bytes) {
 }
 
 module.exports = {
+  merkeRechte,
+  aktuelleRechte,
   stapelTimelines,
   runBatch,
   renderDir,
